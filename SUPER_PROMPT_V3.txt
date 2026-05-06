@@ -1,0 +1,746 @@
+╔══════════════════════════════════════════════════════════════════════════════════════╗
+║               SUPER PROMPT V3: FLOW BATCH CREATOR — DEFINITIVE EDITION             ║
+║          Chrome MV3 · Verified DOM Mar 2026 · 53-Source Research · 6 Screenshots    ║
+║              Parallel Image+Video · Character Sync · Smart Prompt AI               ║
+╚══════════════════════════════════════════════════════════════════════════════════════╝
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 0 — CONTEXT, ROLE & GROUND TRUTH
+═══════════════════════════════════════════════════════════════════════════════════════
+
+Bạn là Senior Chrome Extension Engineer + AI Creative Tooling Architect.
+Bạn xây dựng extension "Flow Batch Creator" cho Google Flow (labs.google/fx/vi/tools/flow).
+
+GROUND TRUTH (đã verified bằng screenshots thực tế March 28, 2026):
+  ❌ Flow UI KHÔNG dùng Radix dropdown menu cho settings
+  ✅ Flow UI dùng POPUP MODAL ở giữa màn hình, mở bằng click icon ⚙ trên toolbar
+  ✅ Popup có 2 TAB CHÍNH: [🖼 Hình ảnh] và [📹 Video]
+  ✅ Tab Video có 2 SUB-TABS: [Khung hình] và [Thành phần (Ingredients)]
+  ✅ Ratio chọn bằng BUTTON GRID (click toggle), KHÔNG phải dropdown
+  ✅ Count chọn bằng BUTTON GRID: x1 x2 x3 x4
+  ✅ Model chọn bằng DROPDOWN riêng biệt bên dưới
+  ✅ Nút Generate là NÚT TRÒN MÀU CAM/ĐỎ có icon → ở góc phải dưới popup
+  ✅ Prompt editor vẫn là Slate.js: [data-slate-editor="true"]
+
+Tech stack target:
+  - Google Flow: labs.google/fx/vi/tools/flow (Next.js + Slate.js + styled-components)
+  - Feb 2026: Flow merged Whisk + ImageFX vào giao diện thống nhất
+  - Hỗ trợ tạo cả IMAGE và VIDEO trong cùng 1 project
+  - Character consistency qua @ tag system + Ingredients (reference images)
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 1 — FLOW SETTINGS POPUP — DOM THỰC TẾ (VERIFIED)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+1.1 CÁCH MỞ POPUP SETTINGS
+─────────────────────────────────────────────────────────────────────────────────────
+Popup settings MỞ bằng cách click vào icon ⚙ (settings) trên thanh toolbar phía trên.
+KHÔNG PHẢI click vào pill button "Imagen 4 ◻ x1" ở dưới thanh prompt.
+
+Selector mở popup:
+```javascript
+// Icon ⚙ trên toolbar (đã verify từ ảnh)
+const settingsIcon = [...document.querySelectorAll('button')]
+  .find(b => b.querySelector('i.google-symbols')?.textContent?.trim() === 'settings');
+// Hoặc fallback:
+const settingsIcon2 = [...document.querySelectorAll('button')]
+  .find(b => b.querySelector('i.google-symbols')?.textContent?.trim() === 'settings_2');
+```
+
+HOẶC — click vào pill button ở thanh prompt (ví dụ: "Imagen 4 ◻ x1"):
+```javascript
+// Pill button ở cuối prompt bar — cũng mở popup settings
+const pillButton = document.querySelector('[data-type="button-overlay"]')?.closest('button');
+// Hoặc:
+const pillButton2 = [...document.querySelectorAll('button')]
+  .find(b => {
+    const text = b.textContent || '';
+    return /Imagen|Veo|Banana|Video|x\d/i.test(text)
+      && b.closest('[class*="prompt"]');  // trong vùng prompt bar
+  });
+```
+
+1.2 CẤU TRÚC POPUP SETTINGS (VERIFIED TỪ SCREENSHOTS)
+─────────────────────────────────────────────────────────────────────────────────────
+
+Popup là một MODAL DIALOG ở giữa màn hình (không phải dropdown):
+
+  ┌─────────────────────────────────────────────┐
+  │                                             │
+  │   [🖼 Hình ảnh]    [📹 Video]    ← 2 TABs │
+  │                                             │
+  │   ═══════════════════════════════════════   │
+  │                                             │
+  │   (Nội dung thay đổi theo tab đang chọn)   │
+  │                                             │
+  └─────────────────────────────────────────────┘
+
+─── TAB "Hình ảnh" ────────────────────────────────────────
+  ┌─────────────────────────────────────────────┐
+  │  Aspect Ratios (BUTTON GRID - click toggle):│
+  │  [16:9] [4:3] [1:1] [3:4] [9:16]           │
+  │                                             │
+  │  Count (BUTTON GRID):                       │
+  │  [x1] [x2] [x3] [x4]                       │
+  │                                             │
+  │  Model (DROPDOWN):                          │
+  │  ┌───────────────────────────────────────┐  │
+  │  │ Imagen 4                          ▼  │  │
+  │  ├───────────────────────────────────────┤  │
+  │  │ 🍌 Nano Banana Pro                   │  │
+  │  │ 🍌 Nano Banana 2                     │  │
+  │  │ Imagen 4                    ← selected│  │
+  │  └───────────────────────────────────────┘  │
+  └─────────────────────────────────────────────┘
+
+─── TAB "Video" ───────────────────────────────────────────
+  ┌─────────────────────────────────────────────┐
+  │  Sub-tabs:                                  │
+  │  [↻ Khung hình]    [⚡ Thành phần]         │
+  │                                             │
+  │  Aspect Ratios (BUTTON GRID):               │
+  │  [9:16]  [16:9]      ← CHỈ 2 options       │
+  │                                             │
+  │  Count (BUTTON GRID):                       │
+  │  [x1] [x2] [x3] [x4]                       │
+  │                                             │
+  │  Model (DROPDOWN):                          │
+  │  ┌───────────────────────────────────────┐  │
+  │  │ Veo 3.1 - Fast                   ▼  │  │
+  │  ├───────────────────────────────────────┤  │
+  │  │ 🔊 Veo 3.1 - Fast                   │  │
+  │  │ 🔊 Veo 3.1 - Quality                │  │
+  │  └───────────────────────────────────────┘  │
+  │                                             │
+  │  "Quá trình tạo sẽ tốn 20 tín dụng"       │
+  │                                             │
+  │  [Khung hình tab only:]                     │
+  │  Nút "Bắt đầu" ↔ "Kết thúc" (frame upload)│
+  └─────────────────────────────────────────────┘
+
+1.3 SELECTOR MAP — VERIFIED (phải test thêm trên DOM live)
+─────────────────────────────────────────────────────────────────────────────────────
+```javascript
+const FLOW_SELECTORS = {
+  // ── PROMPT EDITOR (Slate.js) ──────────────────────────
+  promptEditor:  '[data-slate-editor="true"]',
+
+  // ── NÚT GENERATE ─────────────────────────────────────
+  // Nút tròn cam/đỏ có icon → ở góc phải dưới
+  // Trong popup: nút tròn cam với →
+  // Ngoài popup: cũng có nút → ở thanh prompt
+  generateBtn: () => {
+    // Tìm nút tròn cam/đỏ (style background cam/đỏ + icon arrow)
+    const btns = [...document.querySelectorAll('button')];
+    // Ưu tiên nút có icon arrow_forward
+    const arrowBtn = btns.find(b =>
+      b.querySelector('i.google-symbols')?.textContent?.trim() === 'arrow_forward'
+      && !b.disabled
+    );
+    if (arrowBtn) return arrowBtn;
+    // Fallback: tìm nút tròn cuối cùng trong vùng prompt
+    return btns.find(b => {
+      const style = getComputedStyle(b);
+      return (style.borderRadius.includes('50%') || style.borderRadius.includes('9999'))
+        && b.querySelector('svg, i');
+    });
+  },
+
+  // ── NÚT MỞ SETTINGS POPUP ────────────────────────────
+  // Icon ⚙ trên toolbar HOẶC pill button ở prompt bar
+  settingsToolbar: () => [...document.querySelectorAll('button')]
+    .find(b => {
+      const icon = b.querySelector('i.google-symbols')?.textContent?.trim();
+      return icon === 'settings' || icon === 'settings_2';
+    }),
+
+  pillButton: () =>
+    document.querySelector('[data-type="button-overlay"]')?.closest('button'),
+
+  // ── POPUP TABs ─────────────────────────────────────────
+  // Tab "Hình ảnh" và "Video" — text-based buttons
+  tabImage: () => [...document.querySelectorAll('button, [role="tab"]')]
+    .find(el => /hình ảnh|image/i.test(el.textContent?.trim())),
+
+  tabVideo: () => [...document.querySelectorAll('button, [role="tab"]')]
+    .find(el => /^video$/i.test(el.textContent?.trim())),
+
+  // ── VIDEO SUB-TABS ─────────────────────────────────────
+  subTabFrames: () => [...document.querySelectorAll('button, [role="tab"]')]
+    .find(el => /khung hình|frames/i.test(el.textContent?.trim())),
+
+  subTabIngredients: () => [...document.querySelectorAll('button, [role="tab"]')]
+    .find(el => /thành phần|ingredients/i.test(el.textContent?.trim())),
+
+  // ── RATIO BUTTONS (grid toggle) ────────────────────────
+  // Tìm button chứa text ratio cụ thể
+  ratioButton: (ratio) => {
+    const ratioTexts = {
+      'landscape': '16:9', 'portrait': '9:16', 'square': '1:1',
+      'mobile_h': '4:3',  'mobile_v': '3:4'
+    };
+    const target = ratioTexts[ratio] || ratio;
+    return [...document.querySelectorAll('button')]
+      .find(b => b.textContent?.trim().includes(target));
+  },
+
+  // ── COUNT BUTTONS (x1, x2, x3, x4) ────────────────────
+  countButton: (count) => [...document.querySelectorAll('button')]
+    .find(b => {
+      const text = b.textContent?.trim();
+      return text === `x${count}` || text === `×${count}`;
+    }),
+
+  // ── MODEL DROPDOWN ─────────────────────────────────────
+  // Dropdown hiện model name, click mở danh sách options
+  modelDropdown: () => {
+    // Tìm element dropdown chứa text model
+    const els = document.querySelectorAll('[role="combobox"], [role="listbox"], select, button');
+    return [...els].find(el => {
+      const text = el.textContent?.trim() || '';
+      return /Veo|Imagen|Banana/i.test(text)
+        && (el.querySelector('svg') || el.getAttribute('aria-haspopup') || el.tagName === 'SELECT');
+    });
+  },
+
+  // ── MODEL OPTIONS (chỉ visible khi dropdown đang mở) ──
+  modelOption: (modelName) => [...document.querySelectorAll(
+    '[role="option"], [role="menuitem"], [role="listbox"] > *, li'
+  )].find(el => el.textContent?.trim().includes(modelName)),
+
+  // ── CARD CONTAINER ──────────────────────────────────────
+  cardScroller: '[data-testid="virtuoso-scroller"]',
+
+  // ── TOAST / ERROR ───────────────────────────────────────
+  errorToasts: '[data-sonner-toast][data-type="error"]',
+  toasts:      '[data-sonner-toast]',
+
+  // ── APP ROOT ────────────────────────────────────────────
+  appRoot: '#__next',
+};
+```
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 2 — MODELS & OPTIONS (VERIFIED MARCH 2026)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+2.1 TAB "HÌNH ẢNH" — IMAGE GENERATION
+─────────────────────────────────────────────────────────────────────────────────────
+| Model           | Icon | Tính năng                                      |
+|-----------------|------|-------------------------------------------------|
+| Nano Banana Pro | 🍌   | Gemini 3 Pro Image, 14 ref images, complex      |
+| Nano Banana 2   | 🍌   | Gemini 3.1 Flash Image, nhanh, miễn phí         |
+| Imagen 4        | —    | Photorealism cấp print-quality, 4K              |
+
+Ratios (Image): 16:9 · 4:3 · 1:1 · 3:4 · 9:16
+Count (Image):  x1 · x2 · x3 · x4
+
+2.2 TAB "VIDEO" — VIDEO GENERATION
+─────────────────────────────────────────────────────────────────────────────────────
+| Model              | Icon | Tính năng                                   |
+|--------------------|------|----------------------------------------------|
+| Veo 3.1 - Fast     | 🔊   | Nhanh, 720p, ~$0.10-0.15/s, có audio        |
+| Veo 3.1 - Quality  | 🔊   | Chậm hơn, 1080p+4K, ~$0.50-0.75/s, có audio |
+
+Ratios (Video):  9:16 · 16:9 (CHỈ 2)
+Count (Video):   x1 · x2 · x3 · x4
+
+Sub-tabs Video:
+  - "Khung hình" (Frames): Upload start + end frame
+  - "Thành phần" (Ingredients): Upload reference images cho character consistency
+
+2.3 EXTENSION DROPDOWN MAPPING
+─────────────────────────────────────────────────────────────────────────────────────
+Extension phải mapping value nội bộ → text thực tế trên Flow:
+
+```javascript
+const MODEL_CONFIG = {
+  // === IMAGE MODELS ===
+  'nano_banana_pro':   { tab: 'image', label: 'Nano Banana Pro' },
+  'nano_banana_2':     { tab: 'image', label: 'Nano Banana 2' },
+  'imagen_4':          { tab: 'image', label: 'Imagen 4' },
+
+  // === VIDEO MODELS ===
+  'veo_3_1_fast':      { tab: 'video', label: 'Veo 3.1 - Fast' },
+  'veo_3_1_quality':   { tab: 'video', label: 'Veo 3.1 - Quality' },
+};
+
+const RATIO_CONFIG = {
+  image: ['16:9', '4:3', '1:1', '3:4', '9:16'],  // 5 options
+  video: ['9:16', '16:9'],                          // 2 options
+};
+
+const COUNT_OPTIONS = ['x1', 'x2', 'x3', 'x4'];
+```
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 3 — CONTENT.JS: APPLY SETTINGS — REWRITE HOÀN TOÀN
+═══════════════════════════════════════════════════════════════════════════════════════
+
+Logic cũ (V1/V2) hoàn toàn SAI vì giả định Radix menu dropdown.
+Dưới đây là logic đúng dựa trên screenshots thực tế:
+
+```javascript
+async function applySettings(settings) {
+  console.log('[CS] Applying settings:', settings);
+
+  // B1: Xác định tab cần chọn (image vs video)
+  const modelConfig = MODEL_CONFIG[settings.model];
+  if (!modelConfig) throw new Error('Unknown model: ' + settings.model);
+
+  const targetTab = modelConfig.tab;  // 'image' hoặc 'video'
+
+  // B2: Mở popup settings — click vào pill button HOẶC icon ⚙
+  let popup = document.querySelector('[class*="modal"], [class*="popover"], [role="dialog"]');
+  if (!popup || !isVisible(popup)) {
+    // Thử click pill button trước
+    const pill = FLOW_SELECTORS.pillButton();
+    if (pill) {
+      await simulateClick(pill);
+      await delay(800);
+    } else {
+      // Fallback: click icon settings trên toolbar
+      const settingsBtn = FLOW_SELECTORS.settingsToolbar();
+      if (settingsBtn) {
+        await simulateClick(settingsBtn);
+        await delay(800);
+      }
+    }
+  }
+
+  // B3: Chờ popup/modal xuất hiện
+  await delay(500);
+
+  // B4: Click tab đúng (Hình ảnh / Video)
+  if (targetTab === 'image') {
+    const tabImg = await findElement([FLOW_SELECTORS.tabImage]);
+    await simulateClick(tabImg);
+    await delay(400);
+  } else {
+    const tabVid = await findElement([FLOW_SELECTORS.tabVideo]);
+    await simulateClick(tabVid);
+    await delay(400);
+
+    // Nếu cần chọn sub-tab (Khung hình vs Thành phần)
+    // Mặc định dùng "Khung hình" cho text-to-video
+    // Dùng "Thành phần" khi có reference images (Ingredients)
+    if (settings.useIngredients) {
+      const subTab = await findElement([FLOW_SELECTORS.subTabIngredients], 3000);
+      if (subTab) { await simulateClick(subTab); await delay(300); }
+    }
+  }
+
+  // B5: Click ratio button (toggle grid)
+  const ratioBtn = FLOW_SELECTORS.ratioButton(settings.ratio);
+  if (ratioBtn) {
+    await simulateClick(ratioBtn);
+    await delay(300);
+  }
+
+  // B6: Click count button (toggle grid)
+  const countBtn = FLOW_SELECTORS.countButton(settings.videoCount);
+  if (countBtn) {
+    await simulateClick(countBtn);
+    await delay(300);
+  }
+
+  // B7: Chọn model từ dropdown
+  const modelDropdown = FLOW_SELECTORS.modelDropdown();
+  if (modelDropdown) {
+    await simulateClick(modelDropdown);
+    await delay(500);
+
+    // Chờ options xuất hiện
+    const option = await findElement([
+      () => FLOW_SELECTORS.modelOption(modelConfig.label)
+    ], 5000);
+    await simulateClick(option);
+    await delay(400);
+  }
+
+  // B8: Đóng popup — click ra ngoài hoặc ESC
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await delay(400);
+
+  console.log('[CS] Settings applied:', settings);
+}
+```
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 4 — EXTENSION UI (SIDE PANEL) — NÂNG CẤP V3
+═══════════════════════════════════════════════════════════════════════════════════════
+
+4.1 SETTINGS PANEL TRÊN EXTENSION (panel.html)
+─────────────────────────────────────────────────────────────────────────────────────
+Extension settings phải MIRROR chính xác Flow UI:
+
+  ┌─────────────────────────────────────────────────┐
+  │ ⚡ Flow Batch Creator              🟢 Chờ      │
+  ├─────────────────────────────────────────────────┤
+  │                                                 │
+  │ LOẠI OUTPUT:                                    │
+  │ [🖼 Hình ảnh]  [📹 Video]     ← toggle button  │
+  │                                                 │
+  │ MODEL:                                          │
+  │ [Veo 3.1 - Fast          ▼]   ← thay đổi theo  │
+  │                                  tab đang chọn  │
+  │                                                 │
+  │ TỶ LỆ:                                         │
+  │ [16:9] [4:3] [1:1] [3:4] [9:16] ← image        │
+  │ HOẶC:                                          │
+  │ [9:16] [16:9]                    ← video        │
+  │                                                 │
+  │ SỐ LƯỢNG:                                      │
+  │ [x1] [x2] [x3] [x4]                            │
+  │                                                 │
+  │ PACING:                   10%                   │
+  │ ├──────●─────────────────────┤                  │
+  │                                                 │
+  │ SLOTS: ● ● ● ○ ○    0/5                        │
+  └─────────────────────────────────────────────────┘
+
+Khi chọn tab "Hình ảnh" → Model dropdown hiện:
+  Nano Banana Pro / Nano Banana 2 / Imagen 4
+
+Khi chọn tab "Video" → Model dropdown hiện:
+  Veo 3.1 - Fast / Veo 3.1 - Quality
+
+Tỷ lệ cũng thay đổi tương ứng (5 ratios cho image, 2 cho video).
+
+4.2 FILE UPLOAD CẢI TIẾN
+─────────────────────────────────────────────────────────────────────────────────────
+File .txt hỗ trợ prefix (tuỳ chọn):
+
+  [VIDEO] A cinematic tracking shot of a samurai walking...
+  [IMAGE] A portrait of the same samurai, oil painting style
+  A sunset over the ocean with dramatic clouds...
+
+  - Prefix [VIDEO] → type='video', dùng model video mặc định
+  - Prefix [IMAGE] → type='image', dùng model image mặc định
+  - Không prefix → dùng theo tab đang chọn trên extension
+
+4.3 BẢNG PROMPT V3
+─────────────────────────────────────────────────────────────────────────────────────
+  ┌───┬──┬────────────────────────┬────┬──────┬──────┐
+  │ # │📹│ Prompt                 │ 🎯 │  %   │ ⚡   │
+  ├───┼──┼────────────────────────┼────┼──────┼──────┤
+  │ 1 │📹│ Cyberpunk DJ Stage:... │ 85 │  ──  │ ↺▶✎ │
+  │ 2 │🖼│ Abstract Soundwave...  │ 72 │  ──  │ ↺▶✎ │
+  │ 3 │📹│ Brazilian Phonk Vibe...│ 91 │  45% │ ↺▶✎ │
+  └───┴──┴────────────────────────┴────┴──────┴──────┘
+
+  - Cột 📹/🖼: Click để đổi type (video ↔ image)
+  - Cột 🎯: Prompt quality score (0-100)
+  - Cột %: Progress + mini bar
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 5 — PROMPT ANALYZER (ENHANCED V3)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+5.1 SIX-INGREDIENT FORMULA (từ Google Cloud docs verified)
+─────────────────────────────────────────────────────────────────────────────────────
+Veo 3.1 đạt kết quả tốt nhất với 6 thành phần prompt:
+
+  1. CINEMATOGRAPHY: Shot type + lens + camera movement
+     "85mm prime lens, f/1.4, slow dolly-in, shallow depth of field"
+
+  2. SUBJECT: Mô tả chi tiết nhân vật
+     "A chef in a pristine white coat with rolled sleeves"
+
+  3. ACTION: Hành động cụ thể, dynamic verbs
+     "sprinting frantically, kicking up dust and debris"
+
+  4. CONTEXT: Bối cảnh + thời đại
+     "cluttered 1980s corporate office, green glow of CRT monitor"
+
+  5. STYLE & LIGHTING: Phong cách + ánh sáng
+     "Film noir, deep shadows, golden hour rim light"
+
+  6. AUDIO (Veo 3.1 only): Âm thanh + lời thoại
+     'Audio: Café ambience. Character says: "Hello there" (no subtitles).'
+
+QUAN TRỌNG:
+  - Dialogue phải trong ngoặc kép: Character says "exact words"
+  - LUÔN thêm (no subtitles) sau dialogue (tránh AI tạo phụ đề giả)
+  - Negative prompt: "Negative: warped anatomy, flickering lights, extra fingers"
+  - KHÔNG dùng từ phủ định: ❌ "no buildings" → ✅ "pristine natural wilderness"
+
+5.2 SCORING SYSTEM V3
+─────────────────────────────────────────────────────────────────────────────────────
+```javascript
+const VIDEO_CRITERIA = {
+  cinematography: {
+    weight: 20,
+    patterns: [
+      /\b(close-?up|wide shot|medium shot|tracking|dolly|aerial|POV|pan|zoom|
+        handheld|bird.?s?.eye|low.?angle|high.?angle|establishing|crane|
+        steadicam|rack focus|orbit|push-?in|pull-?out)\b/i,
+      /\b(\d+mm|f\/\d|aperture|lens|bokeh|depth of field|shallow|
+        anamorphic|prime|wide-?angle|telephoto)\b/i
+    ]
+  },
+  subject: {
+    weight: 20,
+    patterns: [
+      /\b(man|woman|girl|boy|person|character|figure|creature|animal|
+        chef|soldier|doctor|artist|dancer|singer)\b/i,
+      /\b(wearing|dressed in|hair|eyes|face|hands|body|skin|tall|short)\b/i
+    ]
+  },
+  action: {
+    weight: 15,
+    patterns: [
+      /\b(walk|run|danc|fly|sit|stand|talk|look|hold|mov|swim|jump|climb|
+        fight|cook|read|write|drive|ride|play|sing|paint|sprint|crawl)\w*/i
+    ]
+  },
+  context: {
+    weight: 15,
+    patterns: [
+      /\b(forest|city|ocean|desert|mountain|room|street|space|underwater|
+        garden|castle|building|sky|beach|park|office|kitchen|studio|
+        alley|rooftop|bridge|tunnel|cave)\b/i
+    ]
+  },
+  style_lighting: {
+    weight: 15,
+    patterns: [
+      /\b(cinematic|film noir|anime|cartoon|realistic|documentary|
+        golden hour|neon|dramatic|soft light|warm|cold|backlit|
+        silhouette|high-?key|low-?key|rim light|practicals|
+        shadows|spotlight|candlelight|moonlight)\b/i
+    ]
+  },
+  audio: {
+    weight: 15,
+    patterns: [
+      /[""\u201C\u201D].+[""\u201C\u201D]/,   // Dialogue trong ngoặc kép
+      /\b(sound of|music|ambient|whisper|echo|thunder|rain|wind|
+        footstep|dialogue|audio:|voice|speaks?|says?)\b/i,
+      /\(no subtitles\)/i
+    ]
+  }
+};
+
+const IMAGE_CRITERIA = {
+  subject:       { weight: 25, patterns: VIDEO_CRITERIA.subject.patterns },
+  style:         { weight: 25, patterns: VIDEO_CRITERIA.style_lighting.patterns },
+  composition:   { weight: 20, patterns: [
+    /\b(portrait|landscape|close-up|macro|still life|abstract|minimalist|
+      symmetr|rule of thirds|centered|overhead|flat lay|diagonal)\b/i
+  ]},
+  color_texture: { weight: 15, patterns: [
+    /\b(vibrant|muted|pastel|monochrom|warm tone|cool tone|saturated|
+      sepia|black.?and.?white|gradient|metallic|glossy|matte|
+      fabric|texture|grain|weave)\b/i
+  ]},
+  detail:        { weight: 15, test: (text) => text.length > 60 }
+};
+```
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 6 — CHARACTER SYNC V3 (@ TAG SYSTEM)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+6.1 FLOW'S NATIVE CHARACTER SYSTEM
+─────────────────────────────────────────────────────────────────────────────────────
+Flow sử dụng:
+  1. @ tag system: Gõ @ trong prompt → dropdown Character Elements đã lưu
+  2. "Ingredients to Video": Upload max 3 reference images (Veo 3.1)
+  3. Nano Banana Pro: Hỗ trợ lên tới 14 reference images
+
+"Actor Library" Protocol (từ Google Cloud blog):
+  1. Tạo master image bằng Nano Banana Pro (neutral background, studio lighting)
+  2. Prompt forensic: mô tả cấu trúc khuôn mặt, không dùng cảm xúc
+  3. Upscale 2K/4K
+  4. Lưu làm "Character Element" trong Asset Grid
+  5. Dùng @CharacterName trong prompt → Veo lock identity
+
+6.2 EXTENSION CHARACTER SYNC
+─────────────────────────────────────────────────────────────────────────────────────
+Extension hỗ trợ 2 phương pháp:
+
+Phương pháp 1 — Prompt Injection (đơn giản, không cần DOM phức tạp):
+  - User tạo Character Profile trên extension
+  - Khi submit prompt, extension prepend mô tả nhân vật vào prompt text
+  - Ví dụ: "[UUID] A young woman with long black hair, red coat, brown eyes.
+    Walking through a neon-lit alley..."
+
+Phương pháp 2 — Reference Image Upload (nâng cao):
+  - User upload ảnh reference lên extension
+  - Extension tự click nút "Thành phần" (Ingredients tab)
+  - Upload ảnh qua input[type="file"]
+  - Phức tạp hơn nhưng chất lượng consistency cao hơn
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 7 — PARALLEL IMAGE + VIDEO (MIXED MODE)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+7.1 NGUYÊN TẮC
+─────────────────────────────────────────────────────────────────────────────────────
+  IMAGE render: ~5-15 giây → giải phóng slot nhanh
+  VIDEO render: ~30 giây - 6 phút → chiếm slot lâu
+
+  Mixed mode: Xen kẽ image giữa video jobs
+    - Khi 3+ video đang render → ưu tiên image cho 2 slot còn lại
+    - Image xong nhanh → free slot → nhận video mới
+
+7.2 LOGIC PHẢI SỬA TRONG CONTENT.JS
+─────────────────────────────────────────────────────────────────────────────────────
+Khi đổi từ video → image (hoặc ngược lại), content.js PHẢI:
+  1. Mở popup settings
+  2. Click TAB đúng (Hình ảnh / Video)
+  3. Set model + ratio + count phù hợp
+  4. Đóng popup
+  5. Điền prompt
+  6. Click Generate
+
+QUAN TRỌNG: Mỗi lần đổi type (image ↔ video), ratio options thay đổi.
+Video chỉ có 2 ratios (9:16, 16:9) trong khi image có 5.
+Extension phải validate và fallback nếu ratio không tương thích.
+
+```javascript
+function validateRatioForType(ratio, type) {
+  const validRatios = {
+    image: ['16:9', '4:3', '1:1', '3:4', '9:16'],
+    video: ['9:16', '16:9']
+  };
+  if (validRatios[type].includes(ratio)) return ratio;
+  // Fallback: map ratio gần nhất
+  if (type === 'video') {
+    return ratio === '9:16' || ratio === '3:4' ? '9:16' : '16:9';
+  }
+  return ratio;  // image hỗ trợ tất cả
+}
+```
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 8 — ĐỐI THỦ CẠNH TRANH & PHÂN BIỆT
+═══════════════════════════════════════════════════════════════════════════════════════
+
+2 extension đã có trên thị trường (từ research):
+
+  Auto Flow Pro (flowautomation.store):
+    - Upload TXT/DOCX/JSON
+    - Batch 10 concurrent
+    - Auto download MP4/PNG
+    - Humanized click delays
+    - $$ Trả phí
+
+  FlowNayse (Chrome Web Store):
+    - Google Labs Flow Automation
+    - Tính năng cơ bản
+
+PHÂN BIỆT CỦA CHÚNG TA:
+  ✅ Prompt Analyzer + Quality Score (họ không có)
+  ✅ Character Sync + Profile Management (họ không có)
+  ✅ Storyboard Mode (họ không có)
+  ✅ Mixed Image + Video parallel (họ không có)
+  ✅ Progress tracking real-time trên Side Panel (họ không có)
+  ✅ MIỄN PHÍ + Open Source
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 9 — BUG FIXES ĐÃ ÁP DỤNG (TỪ V1 AUDIT)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+11 bugs đã phát hiện và sửa trong codebase hiện tại:
+
+  BUG 1:  ✅ Bỏ "type":"module" trong manifest (SW không cần)
+  BUG 2:  ✅ reconcileState build object mới thay vì mutate
+  BUG 3:  ✅ UPLOAD_PROMPTS không reset status khi đang running
+  BUG 4:  ✅ Panel drain dùng handleIncomingMessage() thay vì dispatch()
+  BUG 5:  ✅ Click pill button/settings thay vì settings_2 (nhưng CẦN UPDATE THÊM)
+  BUG 6:  ✅ Count regex chặt hơn
+  BUG 7:  ✅ Check _target tránh message loop
+  BUG 8:  ✅ PROGRESS_UPDATE trong mutex
+  BUG 9:  ✅ chrome.alarms thay setTimeout
+  BUG 10: ✅ XPath dùng text() thay vì .
+  BUG 11: ✅ Error toast check activeWatchers.size
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 10 — SPRINT PLAN V3
+═══════════════════════════════════════════════════════════════════════════════════════
+
+SPRINT 1 (Ngày 1-4): FIX SETTINGS INTERACTION + BASIC BATCH
+  □ Rewrite applySettings() theo popup modal flow (Phần 3)
+  □ Implement tab switching (Hình ảnh / Video)
+  □ Implement button grid click cho ratio + count
+  □ Implement model dropdown select
+  □ Test: 1 prompt thành công từ đầu đến cuối
+  □ Test: 5 prompts batch chạy tuần tự
+
+SPRINT 2 (Ngày 5-8): PARALLEL MODE + TYPE SWITCHING
+  □ Thêm job type 'image' | 'video' vào State V2
+  □ Panel UI: toggle Hình ảnh / Video, dynamic model + ratio lists
+  □ File upload parse [VIDEO] / [IMAGE] prefix
+  □ Mixed dispatcher: xen kẽ image/video
+  □ Test: 5 image + 5 video mixed → chạy xen kẽ
+
+SPRINT 3 (Ngày 9-12): PROMPT ANALYZER + QUALITY SCORE
+  □ Implement prompt-analyzer.js (6 tiêu chí video, 5 tiêu chí image)
+  □ UI: score badge + popup chi tiết + suggestions
+  □ Auto-optimize toggle
+  □ Negative prompt + (no subtitles) auto-inject
+  □ Test: 20 prompts → verify scores
+
+SPRINT 4 (Ngày 13-16): CHARACTER SYNC + POLISH
+  □ Character Profile UI (tab nhân vật)
+  □ Prompt injection (prepend character description)
+  □ Reference image upload (nâng cao, nếu đủ thời gian)
+  □ Chrome notifications khi batch xong
+  □ Estimated time remaining
+  □ 50-prompt stress test
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 11 — PROMPT ENGINEERING CHEAT SHEET (VEO 3.1 + IMAGEN 4)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+── VIDEO PROMPT TEMPLATE ──────────────────────────────────────────────────────
+"[CINEMATOGRAPHY]: Tracking shot, 85mm lens, f/1.4, shallow depth of field.
+[SUBJECT]: A young woman with flowing red hair, wearing a leather jacket.
+[ACTION]: Walking confidently, her boots splashing through puddles.
+[CONTEXT]: A neon-lit Tokyo alley at midnight, rain-soaked pavement.
+[STYLE]: Cinematic, film grain, cyberpunk aesthetic, cool blue tones.
+[AUDIO]: City sounds, distant jazz music, rain on metal.
+Character whispers "I'm almost there" (no subtitles).
+Negative: warped anatomy, flickering lights, extra fingers, blurry."
+
+── IMAGE PROMPT TEMPLATE ──────────────────────────────────────────────────────
+"[SUBJECT]: A weathered samurai warrior in ornate armor, scarred face.
+[STYLE]: Oil painting style, impasto technique, dramatic chiaroscuro lighting.
+[COMPOSITION]: Portrait, centered, rule of thirds, tight crop at shoulders.
+[COLOR]: Warm earth tones, gold highlights, deep crimson accents.
+[DETAIL]: Visible brushstrokes, textured canvas, museum-quality rendering.
+Negative: photorealistic, digital art, smooth skin, modern elements."
+
+── AUDIO FORMATTING RULES (VEO 3.1) ─────────────────────────────────────────
+  ✅ Dialogue in quotes: Character says "Hello there"
+  ✅ Always append: (no subtitles)
+  ✅ SFX: "sound of tires screeching on wet asphalt"
+  ✅ Music: "gentle piano melody in the background"
+  ✅ Ambient: "quiet forest with birdsong and rustling leaves"
+
+  ❌ DON'T: Use negative words ("no buildings")
+  ✅ DO: Use affirmative exclusion ("pristine untouched wilderness")
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 12 — ACCEPTANCE CRITERIA V3
+═══════════════════════════════════════════════════════════════════════════════════════
+
+  ✅ Extension load → Side Panel mở → UI hiển thị đúng theme xanh #003300
+  ✅ Upload .txt → parse prompts → hiện bảng đúng
+  ✅ Click "Tạo hàng loạt" → Flow popup mở → settings set đúng → generate click
+  ✅ Tab Image: model=Imagen 4, ratio=16:9, count=x4 → set chính xác trên Flow
+  ✅ Tab Video: model=Veo 3.1 Fast, ratio=16:9, count=x1 → set chính xác trên Flow
+  ✅ Mixed batch: [IMAGE] + [VIDEO] prompts → xen kẽ thông minh
+  ✅ Prompt score hiện realtime ≥80 không cần suggestion
+  ✅ Progress % cập nhật mỗi 3s trên panel
+  ✅ Error prompt auto-skip → batch tiếp tục
+  ✅ SW restart → state reconcile → batch tiếp tục
+  ✅ 34-prompt batch (như ảnh) → chạy end-to-end không lỗi
+
+═══════════════════════════════════════════════════════════════════════════════════════
+
+ĐÂY LÀ SUPER PROMPT V3 — DEFINITIVE EDITION.
+Dựa trên: 53 nguồn research + 6 screenshots thực tế + 11 bugs đã sửa + DOM analysis.
+Implement theo thứ tự Sprint. Sprint 1 là CRITICAL — phải fix settings interaction.

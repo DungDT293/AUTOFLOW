@@ -1,0 +1,716 @@
+╔══════════════════════════════════════════════════════════════════════════════════════╗
+║               SUPER PROMPT V2: FLOW BATCH CREATOR — ADVANCED EDITION               ║
+║   Chrome MV3 Extension · Parallel Image+Video · Character Sync · Smart Prompt AI   ║
+║                       Dựa trên phân tích DOM thực + API Flow 2026                  ║
+╚══════════════════════════════════════════════════════════════════════════════════════╝
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 0 — CONTEXT & ROLE
+═══════════════════════════════════════════════════════════════════════════════════════
+
+Bạn là Senior Chrome Extension Engineer + AI Creative Tooling Architect.
+Bạn sẽ nâng cấp extension "Flow Batch Creator" từ phiên bản cơ bản (chỉ tạo video
+tuần tự) thành phiên bản ADVANCED hỗ trợ:
+
+  ✅ Tạo song song cả IMAGE + VIDEO cùng lúc
+  ✅ Auto Prompt Analyzer & Optimizer
+  ✅ Character Sync (đồng bộ nhân vật qua nhiều scene)
+  ✅ UX/UI thân thiện, cấp độ production-ready
+  ✅ Storyboard mode (quản lý scene theo thứ tự)
+
+Nền tảng mục tiêu:
+  - Google Flow: labs.google/fx/vi/tools/flow
+  - Framework: Next.js (React) + Slate.js editor + Radix UI menus
+  - Models: Veo 3.1 / Veo 3.1 Fast / Veo 3 / Nano Banana Pro (Imagen)
+  - Hỗ trợ: "Ingredients to Video" (reference images cho character consistency)
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 1 — KIẾN TRÚC MỚI (ARCHITECTURE V2)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+1.1 CẤU TRÚC FILE MỞ RỘNG
+─────────────────────────────────────────────────────────────────────────────────────
+extension/
+├── manifest.json              ← MV3, thêm quyền contextMenus
+├── background.js              ← State Manager + Job Dispatcher + Alarm-based scheduler
+├── content.js                 ← DOM Executor (Slate.js + Radix UI handler)
+├── panel/
+│   ├── panel.html             ← Side Panel UI chính
+│   ├── panel.css              ← Theme xanh #003300 → trắng phát sáng
+│   ├── panel.js               ← View Layer (Pure UI)
+│   ├── prompt-analyzer.js     ← Module phân tích + tối ưu prompt
+│   └── character-sync.js      ← Module quản lý nhân vật + reference images
+└── icons/
+    ├── icon16.png
+    ├── icon48.png
+    └── icon128.png
+
+1.2 STATE SCHEMA V2 (chrome.storage.session)
+─────────────────────────────────────────────────────────────────────────────────────
+
+const STATE_V2 = {
+  version: 2,
+  status: 'idle',         // idle | running | paused | error
+
+  // ── Settings ──
+  settings: {
+    defaultModel: 'veo_3_1_fast',
+    defaultRatio: 'landscape',
+    defaultVideoCount: 4,
+    pacingThreshold: 10,
+    maxSlots: 5,
+    zoomLevel: 0.25,
+    humanizeDelays: true,
+    autoAnalyze: true,        // NEW: tự động phân tích prompt trước khi chạy
+    parallelMode: 'mixed',    // NEW: 'video_only' | 'image_only' | 'mixed'
+  },
+
+  // ── Queue gộp (hỗ trợ cả image + video) ──
+  queue: [],  // [JobRecord]
+
+  // ── Active + Completed ──
+  activeSlots: 0,
+  activeJobs: {},
+  completedJobs: [],
+
+  // ── Character Sync ──
+  characters: [
+    // {
+    //   id: 'char_001',
+    //   name: 'Nhân vật chính',
+    //   description: 'Cô gái tóc đen, áo đỏ, mắt nâu...',
+    //   referenceImageBase64: '...', // ảnh reference (lưu base64 nhỏ)
+    //   referenceImageUrl: null,     // hoặc URL nếu có
+    //   promptTag: 'a young woman with black hair, red coat, brown eyes',
+    //   usedInJobs: ['uuid1', 'uuid2', ...]
+    // }
+  ],
+
+  // ── Storyboard ──
+  storyboard: {
+    enabled: false,
+    scenes: []
+    // [{ sceneId, title, description, jobs: [uuid], order }]
+  },
+
+  // ── Panel state ──
+  pendingPanelMessages: [],
+};
+
+// ── JobRecord V2 ──
+const JOB_V2 = {
+  uuid: 'A1B2C3D4',
+  type: 'video',                // NEW: 'video' | 'image'
+  originalText: '...',
+  renderText: '[A1B2C3D4] ...',
+  analyzedPrompt: null,         // NEW: kết quả phân tích (xem Phần 3)
+  optimizedText: null,          // NEW: prompt đã tối ưu
+  status: 'pending',            // pending | analyzing | rendering | completed | error | skipped
+  progress: 0,
+  model: 'veo_3_1_fast',       // NEW: per-job model override
+  ratio: 'landscape',          // NEW: per-job ratio override
+  videoCount: 4,                // NEW: per-job count override
+  characterIds: [],             // NEW: linked characters cho consistency
+  sceneId: null,                // NEW: thuộc scene nào trong storyboard
+  tabId: null,
+  startedAt: null,
+  completedAt: null,
+  errorReason: null,
+  progressHistory: [],
+  outputUrls: [],               // NEW: URLs của video/ảnh đã tạo xong
+};
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 2 — TẠO SONG SONG IMAGE + VIDEO (PARALLEL MIXED MODE)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+2.1 NGUYÊN LÝ
+─────────────────────────────────────────────────────────────────────────────────────
+Google Flow cho phép tạo cả ảnh (Nano Banana Pro / Imagen) và video (Veo) trong cùng
+một project. Mỗi loại có đặc tính khác nhau:
+
+  IMAGE: Model = Nano Banana Pro | Render nhanh (~5-15s) | Không chiếm nhiều GPU slot
+  VIDEO: Model = Veo 3.1/3       | Render chậm (~30s-6min) | Chiếm GPU slot nặng
+
+Chiến lược song song:
+  - IMAGE jobs xen kẽ giữa VIDEO jobs (image render nhanh → giải phóng slot sớm)
+  - Nếu mode = 'mixed': ưu tiên IMAGE trước, rồi VIDEO theo pacing
+  - Nếu mode = 'video_only': chỉ chạy video
+  - Nếu mode = 'image_only': chỉ chạy image
+
+2.2 DISPATCHER LOGIC (background.js)
+─────────────────────────────────────────────────────────────────────────────────────
+```javascript
+async function selectNextJob(state) {
+  const pending = state.queue.filter(j => j.status === 'pending');
+  if (pending.length === 0) return null;
+
+  const mode = state.settings.parallelMode;
+
+  if (mode === 'image_only') {
+    return pending.find(j => j.type === 'image') || null;
+  }
+  if (mode === 'video_only') {
+    return pending.find(j => j.type === 'video') || null;
+  }
+
+  // MIXED mode: ưu tiên image nếu slot gần đầy, xen kẽ thông minh
+  const activeVideos = Object.values(state.activeJobs)
+    .filter(j => j.type === 'video' && j.status === 'rendering').length;
+  const activeImages = Object.values(state.activeJobs)
+    .filter(j => j.type === 'image' && j.status === 'rendering').length;
+
+  // Nếu có slot trống và image pending → ưu tiên image (nhanh giải phóng)
+  if (activeVideos >= 3) {
+    // Đã 3 video đang render → ưu tiên image để dùng 2 slot còn lại
+    const imageJob = pending.find(j => j.type === 'image');
+    if (imageJob) return imageJob;
+  }
+
+  // Mặc định: theo thứ tự queue
+  return pending[0];
+}
+```
+
+2.3 MODEL AUTO-SELECT CHO JOB TYPE
+─────────────────────────────────────────────────────────────────────────────────────
+```javascript
+function resolveModelForJob(job, settings) {
+  if (job.type === 'image') {
+    return 'nano_banana_pro';  // Imagen model cho ảnh
+  }
+  return job.model || settings.defaultModel;  // Veo cho video
+}
+```
+
+2.4 CONTENT.JS: PHÂN BIỆT FLOW TẠO ẢNH VS VIDEO
+─────────────────────────────────────────────────────────────────────────────────────
+Trong Flow UI, việc chọn model quyết định output:
+  - Chọn "Nano Banana Pro" → tạo ảnh tĩnh
+  - Chọn "Veo 3.1 fast" → tạo video
+
+→ content.js chỉ cần đổi model trong menu trước khi submit, flow tự xử lý.
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 3 — AUTO PROMPT ANALYZER & OPTIMIZER
+═══════════════════════════════════════════════════════════════════════════════════════
+
+3.1 MỤC ĐÍCH
+─────────────────────────────────────────────────────────────────────────────────────
+Trước khi submit prompt cho Flow, extension tự động phân tích và đề xuất cải thiện.
+Không cần API bên ngoài — phân tích dựa trên regex patterns + keyword scoring.
+
+3.2 PROMPT QUALITY SCORING SYSTEM (panel/prompt-analyzer.js)
+─────────────────────────────────────────────────────────────────────────────────────
+```javascript
+// Mỗi prompt được chấm điểm 0-100 dựa trên 8 tiêu chí cho Video,
+// 6 tiêu chí cho Image
+
+const VIDEO_CRITERIA = {
+  subject:     { weight: 20, patterns: [/\b(man|woman|girl|boy|person|character|figure|creature|animal)\b/i, /\b(cô|anh|người|nhân vật|con)\b/i] },
+  action:      { weight: 15, patterns: [/\b(walk|run|danc|fly|sit|stand|talk|look|hold|mov|swim)\w*/i, /\b(đi|chạy|nhảy|bay|ngồi|đứng|nói|nhìn)\b/i] },
+  camera:      { weight: 15, patterns: [/\b(close-up|wide shot|medium shot|tracking|dolly|aerial|POV|pan|zoom|handheld|bird.?s?.eye|low.?angle|high.?angle|establishing)\b/i] },
+  style:       { weight: 10, patterns: [/\b(cinematic|film noir|anime|cartoon|realistic|documentary|horror|sci-fi|fantasy|watercolor|oil paint|3D|2D|stop motion|pixel|retro)\b/i] },
+  lighting:    { weight: 10, patterns: [/\b(golden hour|sunset|sunrise|moonlight|neon|dramatic|soft|warm|cold|backlit|silhouette|shadow|candlelight|spotlight)\b/i] },
+  environment: { weight: 10, patterns: [/\b(forest|city|ocean|desert|mountain|room|street|space|underwater|garden|castle|building|sky|beach|park)\b/i] },
+  audio:       { weight: 10, patterns: [/[""].+[""]/, /\b(sound of|music|ambient|whisper|echo|thunder|rain|wind|footstep|dialogue)\b/i] },
+  detail:      { weight: 10, test: (text) => text.length > 100 }  // Prompt chi tiết
+};
+
+const IMAGE_CRITERIA = {
+  subject:     { weight: 25, patterns: VIDEO_CRITERIA.subject.patterns },
+  style:       { weight: 20, patterns: VIDEO_CRITERIA.style.patterns },
+  lighting:    { weight: 15, patterns: VIDEO_CRITERIA.lighting.patterns },
+  composition: { weight: 15, patterns: [/\b(portrait|landscape|close-up|macro|still life|abstract|minimalist|symmetr|asymmetr)\b/i] },
+  color:       { weight: 15, patterns: [/\b(vibrant|muted|pastel|monochrom|warm tone|cool tone|saturated|desaturated|sepia|black.?and.?white)\b/i] },
+  detail:      { weight: 10, test: (text) => text.length > 60 }
+};
+
+function analyzePrompt(text, type = 'video') {
+  const criteria = type === 'video' ? VIDEO_CRITERIA : IMAGE_CRITERIA;
+  const results = {};
+  let totalScore = 0;
+
+  for (const [key, criterion] of Object.entries(criteria)) {
+    let matched = false;
+    if (criterion.test) {
+      matched = criterion.test(text);
+    } else {
+      matched = criterion.patterns.some(p => p.test(text));
+    }
+    results[key] = { matched, weight: criterion.weight };
+    if (matched) totalScore += criterion.weight;
+  }
+
+  // Suggestions cho các tiêu chí thiếu
+  const missing = Object.entries(results)
+    .filter(([, v]) => !v.matched)
+    .map(([key]) => SUGGESTIONS[key])
+    .filter(Boolean);
+
+  return {
+    score: totalScore,
+    grade: totalScore >= 80 ? 'A' : totalScore >= 60 ? 'B' : totalScore >= 40 ? 'C' : 'D',
+    results,
+    missing,
+    suggestions: missing.slice(0, 3)  // Top 3 đề xuất cải thiện
+  };
+}
+
+const SUGGESTIONS = {
+  subject:     '💡 Thêm mô tả chủ thể: "A young woman with flowing red hair..."',
+  action:      '💡 Thêm hành động: "walking through...", "dancing in the rain..."',
+  camera:      '💡 Thêm góc quay: "tracking shot", "close-up", "aerial view"',
+  style:       '💡 Thêm phong cách: "cinematic", "anime style", "documentary"',
+  lighting:    '💡 Thêm ánh sáng: "golden hour", "neon-lit", "dramatic shadows"',
+  environment: '💡 Thêm bối cảnh: "in a misty forest", "on a busy street"',
+  audio:       '💡 Thêm âm thanh: Đặt lời thoại trong ngoặc kép "Hello!"',
+  composition: '💡 Thêm bố cục: "portrait composition", "rule of thirds"',
+  color:       '💡 Thêm tông màu: "warm tones", "vibrant colors", "pastel palette"',
+  detail:      '💡 Prompt quá ngắn — thêm chi tiết để video chất lượng hơn',
+};
+```
+
+3.3 HIỂN THỊ TRÊN UI
+─────────────────────────────────────────────────────────────────────────────────────
+Mỗi prompt trong bảng hiện thêm:
+  [A1B2C3D4] A cinematic sunset over the ocean...  🟢 85/100  📹 Video
+
+  Khi hover hoặc click vào score → popup hiện chi tiết:
+  ┌──────────────────────────────────┐
+  │ Prompt Score: 85/100 (Grade A)   │
+  │ ✅ Subject    ✅ Action          │
+  │ ✅ Camera     ✅ Style           │
+  │ ✅ Lighting   ❌ Audio           │
+  │ ✅ Environment ✅ Detail         │
+  │                                  │
+  │ 💡 Thêm âm thanh: "sound of..." │
+  │                                  │
+  │ [✨ Tự động tối ưu]              │
+  └──────────────────────────────────┘
+
+3.4 AUTO OPTIMIZE (khi user bật)
+─────────────────────────────────────────────────────────────────────────────────────
+```javascript
+function optimizePrompt(text, type, analysis) {
+  let optimized = text;
+
+  // Thêm camera nếu thiếu (cho video)
+  if (type === 'video' && !analysis.results.camera?.matched) {
+    optimized += ', cinematic tracking shot';
+  }
+
+  // Thêm lighting nếu thiếu
+  if (!analysis.results.lighting?.matched) {
+    optimized += ', natural soft lighting';
+  }
+
+  // Thêm style nếu thiếu
+  if (!analysis.results.style?.matched) {
+    optimized += ', cinematic style';
+  }
+
+  return optimized;
+}
+```
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 4 — CHARACTER SYNC (ĐỒNG BỘ NHÂN VẬT)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+4.1 NGUYÊN LÝ
+─────────────────────────────────────────────────────────────────────────────────────
+Flow hỗ trợ "Ingredients to Video" — cho phép upload tối đa 3 reference images.
+Extension sẽ:
+  1. Cho user tạo "Character Profile" (tên, mô tả, ảnh reference)
+  2. User gán character vào từng prompt
+  3. Khi submit prompt, extension tự động:
+     a. Inject mô tả nhân vật vào đầu prompt
+     b. Upload reference image qua nút "add reference" trong Flow UI
+     c. Đảm bảo cùng nhân vật xuất hiện nhất quán qua nhiều scene
+
+4.2 CHARACTER PROFILE UI
+─────────────────────────────────────────────────────────────────────────────────────
+Thêm tab "Nhân vật" trong Side Panel:
+
+  ┌─────────────────────────────────────┐
+  │ 👤 Nhân vật                    [+]  │
+  ├─────────────────────────────────────┤
+  │ ┌───┐ Nhân vật chính               │
+  │ │🖼│ Cô gái tóc đen, áo đỏ       │
+  │ └───┘ Dùng trong: 12 prompt        │
+  │                                     │
+  │ ┌───┐ Nhân vật phụ                 │
+  │ │🖼│ Chàng trai tóc nâu, kính     │
+  │ └───┘ Dùng trong: 5 prompt         │
+  └─────────────────────────────────────┘
+
+  Click [+] → Modal tạo nhân vật:
+  ┌─────────────────────────────────────┐
+  │ Tạo nhân vật mới                    │
+  │                                     │
+  │ Tên: [________________]             │
+  │                                     │
+  │ Mô tả (sẽ inject vào prompt):      │
+  │ [a young woman with long black      │
+  │  hair, wearing a red coat, brown    │
+  │  eyes, warm smile                 ] │
+  │                                     │
+  │ Ảnh reference: [📷 Chọn ảnh]       │
+  │ (Dùng cho Ingredients to Video)     │
+  │                                     │
+  │ [Huỷ]              [💾 Lưu]        │
+  └─────────────────────────────────────┘
+
+4.3 PROMPT INJECTION LOGIC
+─────────────────────────────────────────────────────────────────────────────────────
+```javascript
+function buildPromptWithCharacters(job, characters) {
+  const linkedChars = characters.filter(c => job.characterIds.includes(c.id));
+  if (linkedChars.length === 0) return job.renderText;
+
+  // Inject character descriptions ở đầu prompt
+  const charDescriptions = linkedChars
+    .map(c => c.promptTag)
+    .join(', ');
+
+  // Đặt UUID + char desc + prompt gốc
+  return `[${job.uuid}] ${charDescriptions}. ${job.originalText}`;
+}
+```
+
+4.4 REFERENCE IMAGE UPLOAD (content.js)
+─────────────────────────────────────────────────────────────────────────────────────
+```javascript
+async function uploadReferenceImage(base64Data) {
+  // Flow có nút "add reference" (icon: add_2) mở dialog chọn file
+  // Extension sẽ:
+  // 1. Tìm nút add reference trong prompt bar
+  const addBtn = await findElement([
+    'button[aria-haspopup="dialog"]',
+    () => [...document.querySelectorAll('button')]
+      .find(b => b.querySelector('i.google-symbols')?.textContent?.trim() === 'add_2')
+  ]);
+  await simulateClick(addBtn);
+  await delay(500);
+
+  // 2. Tìm input[type="file"] (hidden) và inject file
+  const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+  if (fileInput) {
+    // Convert base64 → File object → set lên input
+    const blob = base64ToBlob(base64Data, 'image/png');
+    const file = new File([blob], 'reference.png', { type: 'image/png' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    fileInput.files = dt.files;
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await delay(1000);
+  }
+}
+
+function base64ToBlob(base64, mime) {
+  const bytes = atob(base64.split(',')[1] || base64);
+  const arr = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+```
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 5 — UX/UI NÂNG CẤP (PRODUCTION-READY)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+5.1 NAVIGATION — 4 TAB CHÍNH
+─────────────────────────────────────────────────────────────────────────────────────
+
+  ┌──────────┬──────────┬──────────┬──────────┐
+  │  📋 Queue │ 👤 Chars │ 🎬 Story │  ⚙ Cài đặt│
+  └──────────┴──────────┴──────────┴──────────┘
+
+  Tab 1 — Queue:      Bảng prompt + upload + batch control
+  Tab 2 — Characters: Quản lý nhân vật + reference images
+  Tab 3 — Storyboard: Sắp xếp scene theo thứ tự (drag & drop)
+  Tab 4 — Settings:   Cấu hình chung
+
+5.2 BẢNG PROMPT CẢI TIẾN
+─────────────────────────────────────────────────────────────────────────────────────
+  ┌───┬────────────────────────────┬──────┬────┬────┬──────┐
+  │ # │ Prompt                     │ Type │ 🎯 │ %  │ ⚡   │
+  ├───┼────────────────────────────┼──────┼────┼────┼──────┤
+  │ 1 │ 🎬 A cinematic sunset...  │ 📹   │ 85 │ 45%│ ↺▶✎ │
+  │ 2 │ 🖼 Portrait of warrior... │ 🖼   │ 72 │ ── │ ↺▶✎ │
+  │ 3 │ 🎬 Car chase scene...     │ 📹   │ 91 │ 12%│ ↺▶✎ │
+  │ 4 │ 🖼 Logo design modern...  │ 🖼   │ 60 │100%│ ↺▶✎ │
+  └───┴────────────────────────────┴──────┴────┴────┴──────┘
+
+  Cột "Type": 📹 Video / 🖼 Image (click để đổi)
+  Cột "🎯": Prompt quality score (click → popup phân tích)
+  Cột "%": Progress bar + text
+
+5.3 UPLOAD THÔNG MINH
+─────────────────────────────────────────────────────────────────────────────────────
+File .txt hỗ trợ cú pháp mở rộng:
+
+  [VIDEO] A cinematic tracking shot of a samurai walking...
+  [IMAGE] A portrait of the same samurai, oil painting style
+  [VIDEO] The samurai draws his sword, dramatic close-up...
+  [IMAGE] The battlefield at dawn, epic wide shot
+
+  Nếu không có prefix → mặc định theo parallelMode setting.
+  Hỗ trợ cả:
+  - Kéo thả file .txt
+  - Paste trực tiếp text vào textarea
+  - Import từ clipboard
+
+5.4 BATCH CONTROL BAR
+─────────────────────────────────────────────────────────────────────────────────────
+  ┌──────────────────────────────────────────────────────┐
+  │ ⚡ 3/5 slots · 12 xong · 3 đang · 35 chờ · ~8 phút │
+  │                                                      │
+  │ [🗑️] [⏸ Tạm dừng] [▶ Tạo hàng loạt]               │
+  └──────────────────────────────────────────────────────┘
+
+  - Estimated time remaining tính từ progressHistory velocity
+  - Nút tạm dừng đổi thành ▶ khi paused
+  - Indicator hiện cả số image đã xong + video đã xong riêng
+
+5.5 REAL-TIME PROGRESS
+─────────────────────────────────────────────────────────────────────────────────────
+  - Mỗi row có mini progress bar + phần trăm
+  - Row đang rendering: background glow animation nhẹ
+  - Row completed: checkmark xanh + ảnh thumbnail nhỏ
+  - Row error: highlight đỏ + tooltip lỗi
+  - Overall progress bar ở footer
+
+5.6 TOAST + NOTIFICATIONS
+─────────────────────────────────────────────────────────────────────────────────────
+  - "✅ Video #3 hoàn tất!" (auto-dismiss 3s)
+  - "⚠ Prompt #7 vi phạm chính sách — đã bỏ qua" (persist 5s, đỏ)
+  - "🎉 Batch hoàn tất! 47/50 thành công" (persist, click để dismiss)
+  - Chrome notification khi batch xong (dùng chrome.notifications API)
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 6 — STORYBOARD MODE
+═══════════════════════════════════════════════════════════════════════════════════════
+
+6.1 CONCEPT
+─────────────────────────────────────────────────────────────────────────────────────
+User có thể tổ chức prompts thành "scenes" có thứ tự, mỗi scene có thể chứa
+nhiều prompt (image + video). Giúp tạo phim/quảng cáo có cấu trúc.
+
+6.2 UI STORYBOARD TAB
+─────────────────────────────────────────────────────────────────────────────────────
+  ┌─────────────────────────────────────────┐
+  │ 🎬 Storyboard                    [+ Scene] │
+  ├─────────────────────────────────────────┤
+  │                                         │
+  │ Scene 1: Mở đầu                        │
+  │ ├─ 🖼 Establishing shot — rừng sương   │
+  │ ├─ 📹 Nhân vật bước ra từ sương mù     │
+  │ └─ 📹 Close-up gương mặt quyết tâm     │
+  │                                         │
+  │ Scene 2: Hành trình                     │
+  │ ├─ 📹 Wide shot đường mòn núi          │
+  │ ├─ 🖼 Poster phong cách cổ điển        │
+  │ └─ 📹 Tracking shot nhân vật leo núi   │
+  │                                         │
+  │ Scene 3: Cao trào                       │
+  │ ├─ 📹 Nhân vật đến đỉnh núi            │
+  │ └─ 📹 Dramatic reveal bình minh         │
+  │                                         │
+  │ [🔀 Drag để sắp xếp]                   │
+  └─────────────────────────────────────────┘
+
+  - Drag & drop scenes để thay đổi thứ tự
+  - Mỗi scene có thể gán characters chung
+  - Click scene → hiện prompts bên trong
+  - Generate theo scene order hoặc batch toàn bộ
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 7 — WORKFLOW EXECUTION HOÀN CHỈNH
+═══════════════════════════════════════════════════════════════════════════════════════
+
+7.1 LUỒNG CHẠY KHI USER ẤN "TẠO HÀNG LOẠT"
+─────────────────────────────────────────────────────────────────────────────────────
+
+  1. PHÂN TÍCH PROMPT (nếu autoAnalyze = true)
+     ├── Scan tất cả prompts chưa analyzed
+     ├── Chấm điểm 8 tiêu chí
+     ├── Nếu score < 40 → highlight cảnh báo (không block)
+     └── Nếu user bật auto-optimize → inject thêm tags tự động
+
+  2. CHARACTER INJECTION
+     ├── Với mỗi prompt có characterIds
+     ├── Inject character promptTag vào đầu prompt
+     └── Chuẩn bị reference images cho upload
+
+  3. ZOOM + GRID INIT
+     ├── background gọi chrome.tabs.setZoom(0.25)
+     └── content.js click grid button (nếu có)
+
+  4. DISPATCH LOOP (event-driven qua chrome.alarms)
+     ├── selectNextJob() → chọn job theo mixed/video/image mode
+     ├── Check pacing: newest rendering job >= pacingThreshold%
+     ├── Check slots: activeSlots < maxSlots
+     ├── Claim job → status = 'dispatching'
+     ├── sendToContent(EXECUTE_PROMPT) bao gồm:
+     │   ├── renderText (có UUID + character desc)
+     │   ├── settings (model, ratio, count)
+     │   └── referenceImages (base64[] nếu có characters)
+     ├── content.js thực thi:
+     │   ├── Upload reference images (nếu có)
+     │   ├── Chọn model phù hợp (Veo cho video, Imagen cho image)
+     │   ├── Set ratio + count
+     │   ├── Điền prompt vào Slate editor
+     │   └── Click Generate
+     └── Watch progress (MutationObserver + polling 3s)
+
+  5. PROGRESS REPORTING
+     ├── content.js → PROGRESS_UPDATE → background → panel
+     ├── Debounced UI update (200ms)
+     ├── Slot freed khi 100% → tryDispatchNext()
+     └── Error → free slot + skip + tryDispatchNext()
+
+  6. COMPLETION
+     ├── Tất cả queue processed + activeSlots === 0
+     ├── Status → 'idle'
+     ├── Chrome notification: "Batch hoàn tất!"
+     └── Panel toast: "🎉 Hoàn tất!"
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 8 — DOM SELECTORS CHÍNH XÁC (từ phân tích thực tế)
+═══════════════════════════════════════════════════════════════════════════════════════
+
+Lưu ý: Flow dùng Next.js + styled-components. KHÔNG BAO GIỜ dùng class sc-*.
+
+  PROMPT EDITOR:     [data-slate-editor="true"]
+  GENERATE BUTTON:   button chứa <i class="google-symbols">arrow_forward</i>
+  MODEL PILL BUTTON: button chứa [data-type="button-overlay"]
+  GRID SETTINGS:     button chứa <i class="google-symbols">settings_2</i>
+  GRID VIEW TOGGLE:  button chứa <i class="google-symbols">grid_on</i>
+  ADD REFERENCE:     button[aria-haspopup="dialog"] chứa icon add_2
+  FILE INPUT:        input[type="file"][accept="image/*"]
+  CARD CONTAINER:    [data-testid="virtuoso-scroller"]
+  MENU (khi mở):     [role="menu"]
+  MENU ITEMS:        [role="menuitem"]
+  ERROR TOASTS:      [data-sonner-toast][data-type="error"]
+  NOTIFICATION:      section[aria-live="polite"]
+  APP ROOT:          #__next
+
+  Slate.js input method:
+    element.focus() → selectAll → execCommand('delete') → execCommand('insertText', false, text)
+
+  Radix menu interaction:
+    simulateClick(triggerButton) → wait [role="menu"] → simulateClick(menuItem)
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 9 — CHECKLIST TRIỂN KHAI
+═══════════════════════════════════════════════════════════════════════════════════════
+
+SPRINT 1 (Ngày 1-4): Core + Parallel Mode
+  □ Cập nhật State schema V2 trong background.js
+  □ Thêm job type 'image' | 'video' vào JobRecord
+  □ Implement selectNextJob() với mixed mode
+  □ Cập nhật panel UI: cột Type, file upload prefix [VIDEO]/[IMAGE]
+  □ Test: 5 image + 5 video mixed batch → chạy xen kẽ
+
+SPRINT 2 (Ngày 5-8): Prompt Analyzer
+  □ Tạo prompt-analyzer.js với 8 tiêu chí
+  □ Tích hợp vào panel.js: hiện score + popup chi tiết
+  □ Auto-optimize toggle trong settings
+  □ Test: 20 prompts → verify score accuracy + suggestions
+
+SPRINT 3 (Ngày 9-12): Character Sync
+  □ Tạo character-sync.js
+  □ UI tab "Nhân vật" với CRUD operations
+  □ Prompt injection logic (prepend character desc)
+  □ Reference image upload trong content.js
+  □ Test: 3 characters × 5 scenes → consistency check
+
+SPRINT 4 (Ngày 13-16): Storyboard + Polish
+  □ UI tab "Storyboard" với drag & drop scenes
+  □ Scene-based batch execution order
+  □ Chrome notifications khi batch xong
+  □ Estimated time remaining
+  □ 50-prompt stress test (mixed image+video)
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHẦN 10 — ACCEPTANCE CRITERIA
+═══════════════════════════════════════════════════════════════════════════════════════
+
+  ✅ Upload file .txt có cả [VIDEO] và [IMAGE] prefix → render đúng type
+  ✅ Mixed batch: 10 images + 10 videos → images ưu tiên khi slot gần đầy
+  ✅ Prompt score hiện realtime khi upload, score >= 80 không cần suggestion
+  ✅ Tạo character → gán vào 5 prompts → tất cả prompt chứa character desc
+  ✅ Reference image upload hoạt động qua Flow UI
+  ✅ Storyboard 3 scenes × 4 prompts → generate theo đúng thứ tự
+  ✅ SW restart mid-batch → state reconcile → batch tiếp tục không mất data
+  ✅ Panel đóng rồi mở lại → progress hiện đúng
+  ✅ 50-prompt batch mixed → hoàn tất < 30 phút (tuỳ Flow render time)
+  ✅ Error prompt auto-skip → batch không bị stuck
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHỤ LỤC A — GOOGLE FLOW 2026 QUICK REFERENCE
+═══════════════════════════════════════════════════════════════════════════════════════
+
+Models có trong Flow (verified March 2026):
+  ┌──────────────────────┬───────────┬──────────────────────────────────┐
+  │ Model                │ Output    │ Capabilities                     │
+  ├──────────────────────┼───────────┼──────────────────────────────────┤
+  │ Veo 3.1              │ Video     │ Audio, 4K, ingredients, 8s max   │
+  │ Veo 3.1 Fast         │ Video     │ Same, faster render              │
+  │ Veo 3.1 Fast [LP]    │ Video     │ Lower priority queue             │
+  │ Veo 3                │ Video     │ Audio, 1080p, seed support       │
+  │ Veo 3 Fast           │ Video     │ Same, faster                     │
+  │ Nano Banana Pro      │ Image     │ Imagen-based, high-fidelity      │
+  │ (Imagen)             │           │                                  │
+  └──────────────────────┴───────────┴──────────────────────────────────┘
+
+Aspect Ratios:
+  16:9 (Ngang) | 9:16 (Dọc) | 1:1 (Vuông) | 4:3 (Mobile ngang) | 3:4 (Mobile dọc)
+
+Video Count: 1-4 per prompt
+Render Time: Image ~5-15s | Video ~30s-6min
+Max slots: 5 concurrent renders
+
+Character Consistency: Via "Ingredients to Video" (max 3 reference images)
+Audio: Quotes = dialogue, describe SFX in prompt
+
+Credits:
+  Free: 100 + 50/day
+  Pro ($19.99/mo): 1000/month
+  Ultra ($249.99/mo): 25000/month
+
+═══════════════════════════════════════════════════════════════════════════════════════
+PHỤ LỤC B — PROMPT ENGINEERING CHEAT SHEET FOR VEO 3.1
+═══════════════════════════════════════════════════════════════════════════════════════
+
+Cấu trúc prompt tối ưu (7 lớp):
+
+  1. SUBJECT:    "A young woman with flowing red hair, wearing a leather jacket"
+  2. ACTION:     "walking confidently through a neon-lit Tokyo alley"
+  3. CAMERA:     "tracking shot, medium close-up, slight dolly forward"
+  4. STYLE:      "cinematic, film grain, cyberpunk aesthetic"
+  5. LIGHTING:   "neon reflections on wet pavement, warm amber highlights"
+  6. AUDIO:      "city sounds, distant jazz music, footsteps on wet concrete"
+  7. DIALOGUE:   The character whispers "I'm almost there"
+
+  Kết hợp: "A young woman with flowing red hair, wearing a leather jacket,
+  walking confidently through a neon-lit Tokyo alley. Tracking shot, medium
+  close-up with slight dolly forward. Cinematic style with film grain and
+  cyberpunk aesthetic. Neon reflections on wet pavement with warm amber
+  highlights. City sounds with distant jazz and footsteps. She whispers
+  'I'm almost there'."
+
+  KHÔNG NÊN: dùng từ phủ định ("no buildings", "don't show")
+  NÊN: mô tả tích cực những gì muốn thấy
+
+  Audio tips:
+  - Lời thoại: đặt trong ngoặc kép trực tiếp trong prompt
+  - Âm thanh: mô tả cụ thể "sound of rain hitting tin roof"
+  - Nhạc: "gentle piano melody in the background"
+
+═══════════════════════════════════════════════════════════════════════════════════════
+
+ĐÂY LÀ SUPER PROMPT HOÀN CHỈNH. Sử dụng để implement từng Sprint.
+Mỗi Sprint hoàn thành → test → commit → Sprint tiếp theo.

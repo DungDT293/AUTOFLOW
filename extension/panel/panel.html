@@ -1,0 +1,113 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Flow Batch Creator</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+<header class="hdr">
+  <div class="hl"><span class="logo">⚡</span><span class="lt">Flow Batch Creator</span></div>
+  <div class="hr"><span class="dot" id="dot"></span><span id="stxt">Chờ</span></div>
+</header>
+
+<section class="cfg">
+  <!-- Default Type Toggle -->
+  <div class="tg" id="tg">
+    <button class="tb active" data-t="video">📹 Video</button>
+    <button class="tb" data-t="image">🖼 Hình ảnh</button>
+  </div>
+  <div class="row">
+    <div class="grp"><label class="lbl">Model</label>
+      <select class="sel" id="msel">
+        <optgroup label="Video" id="mgV"><option value="veo_3_1_fast" selected>Veo 3.1 - Fast</option><option value="veo_3_1_fast_lp">Veo 3.1 - Fast [LP]</option><option value="veo_3_1_quality">Veo 3.1 - Quality</option></optgroup>
+        <optgroup label="Hình ảnh" id="mgI"><option value="nano_banana_pro">Nano Banana Pro</option><option value="nano_banana_2">Nano Banana 2</option><option value="imagen_4">Imagen 4</option></optgroup>
+      </select>
+    </div>
+    <div class="grp"><label class="lbl">Tỷ lệ</label>
+      <select class="sel" id="rsel"><option value="16:9">Ngang (16:9)</option><option value="9:16">Dọc (9:16)</option></select>
+    </div>
+  </div>
+  <div class="row">
+    <div class="grp"><label class="lbl">Số lượng</label>
+      <div class="cg" id="cg"><button class="cb" data-c="1">x1</button><button class="cb" data-c="2">x2</button><button class="cb" data-c="3">x3</button><button class="cb active" data-c="4">x4</button></div>
+    </div>
+    <div class="grp"><label class="lbl">Giãn cách <span class="ac" id="pv">10s</span></label>
+      <input type="range" class="rng" id="ps" min="3" max="120" value="10">
+    </div>
+  </div>
+  <div class="row">
+    <div class="grp"><label class="lbl">Slots tối đa <span class="ac" id="mxv">5</span></label>
+      <input type="range" class="rng" id="mxs" min="1" max="5" value="5">
+    </div>
+    <div class="grp"></div>
+  </div>
+  <div class="sb">
+    <span class="sl">Slots:</span><span class="sd" id="sd">○ ○ ○ ○ ○</span><span class="sc" id="sc">0/5</span>
+  </div>
+</section>
+
+<!-- Upload -->
+<div class="up" id="up">
+  <input type="file" id="fi" accept=".txt" hidden>
+  <input type="file" id="imf" accept="image/png,image/jpeg,image/webp" webkitdirectory directory multiple hidden>
+  <span>📂 Kéo .txt hoặc <button class="ul" id="ub">chọn file</button></span>
+  <button class="ul img-ul" id="ib" type="button">🖼 Chọn thư mục ảnh → Video</button>
+  <span class="up-hint">Prefix: [VIDEO] hoặc [IMAGE] trước prompt</span>
+</div>
+
+<!-- Direct text input -->
+<div class="ta-wrap">
+  <textarea id="itpl" class="ta-inp tpl-inp" placeholder="Prompt cho ảnh→video. Dùng {filename}, {index}, {total}" rows="2">Animate this image into a cinematic video.</textarea>
+  <textarea id="ta" class="ta-inp" placeholder="Nhập prompt trực tiếp (mỗi dòng 1 prompt)&#10;Prefix [VIDEO] hoặc [IMAGE] để chọn loại" rows="3"></textarea>
+  <button class="btn ta-btn" id="tab">+ Thêm vào danh sách</button>
+</div>
+
+<!-- Table -->
+<div class="tw">
+  <table class="tbl"><thead><tr>
+    <th class="cn">#</th>
+    <th class="ct" title="Click icon để đổi Video↔Image">Loại</th>
+    <th class="cp">Prompt</th>
+    <th class="cs">🎯</th>
+    <th class="cpct">%</th>
+    <th class="ca">⚡</th>
+  </tr></thead>
+  <tbody id="tb"></tbody></table>
+  <div class="te" id="te">
+    📝 Upload file .txt<br>
+    <small>Mỗi dòng 1 prompt. Thêm [VIDEO] hoặc [IMAGE] ở đầu dòng để chọn loại.</small>
+  </div>
+</div>
+
+<!-- Footer -->
+<footer class="ft">
+  <div class="fs">
+    <span id="st">0</span> ·
+    <span id="sv">📹 0</span> ·
+    <span id="si">🖼 0</span> ·
+    <span id="sd2">0 xong</span> ·
+    <span id="se">0 lỗi</span>
+  </div>
+  <div class="fb">
+    <button class="btn bss" id="ba" title="Tất cả → Video">📹</button>
+    <button class="btn bss" id="bb" title="Tất cả → Image">🖼</button>
+    <button class="btn bss" id="bc" title="Xoá">🗑️</button>
+    <button class="btn bp" id="bp" disabled>⏸</button>
+    <button class="btn bg" id="bs" disabled>▶ Tạo hàng loạt</button>
+  </div>
+</footer>
+
+<!-- Modal Edit -->
+<div class="mo" id="mo" hidden>
+  <div class="mb">
+    <div class="mh"><span id="mt">Sửa</span><button class="mx" id="mx">✕</button></div>
+    <div class="me-type">
+      <button class="me-tb active" id="meV" data-t="video">📹 Video</button>
+      <button class="me-tb" id="meI" data-t="image">🖼 Hình ảnh</button>
+    </div>
+    <textarea class="ma" id="ma" rows="6"></textarea>
+    <div class="mf">
+      <button class="btn bs2" id="mc">Huỷ</button>
+      <button class="btn bg" id="ms">💾 Lưu</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<script src="panel.js"></script>
+</body></html>

@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Flow Batch Creator",
+  "version": "4.0.12",
+  "description": "Batch tạo video & hình ảnh trên Google Flow",
+  "minimum_chrome_version": "120",
+  "permissions": ["sidePanel", "tabs", "scripting", "alarms", "storage"],
+  "host_permissions": ["https://labs.google/fx/*"],
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "panel/panel.html" },
+  "content_scripts": [{
+    "matches": ["https://labs.google/fx/*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }],
+  "action": { "default_title": "Flow Batch Creator" }
+}

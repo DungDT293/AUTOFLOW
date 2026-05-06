@@ -1,0 +1,540 @@
+╔══════════════════════════════════════════════════════════════════════════╗
+║          SUPER PROMPT V4: FLOW BATCH CREATOR — DEFINITIVE FINAL        ║
+║        Verified 100% từ 5 screenshots UI thực tế · March 28, 2026     ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+BẠN LÀ: Senior Chrome Extension Engineer.
+MỤC TIÊU: Build extension tự động batch tạo video + hình ảnh trên Google Flow.
+URL: https://labs.google/fx/vi/tools/flow (sau khi tạo Dự án mới)
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 1 — FLOW UI CHÍNH XÁC (VERIFIED TỪ SCREENSHOTS)
+══════════════════════════════════════════════════════════════════════════
+
+1.1 TRANG FLOW MẶC ĐỊNH (sau khi tạo dự án mới)
+─────────────────────────────────────────────────
+Giao diện gồm:
+  - Thanh trên: ← | timestamp | 🔍 search | ≡ filter | + | ⊞ | ⚙ | ⋮ | ULTRA | avatar
+  - Giữa: placeholder hoa + "Bắt đầu tạo hoặc thả nội dung nghe nhìn"
+  - Thanh dưới (PROMPT BAR):
+    [+] | "Bạn muốn tạo gì?" (Slate editor) | [🍌 Nano Banana 2 ◻ x2] | [→]
+
+    ↑ nút +      ↑ Slate editor         ↑ PILL BUTTON          ↑ NÚT GENERATE
+    (add ref)     contenteditable        (mở settings popup)     (tròn, submit)
+
+1.2 SETTINGS POPUP (mở bằng click PILL BUTTON)
+─────────────────────────────────────────────────
+Popup xuất hiện NGAY TRÊN prompt bar (không phải modal ở giữa màn hình).
+Popup này GẮN LIỀN với prompt bar, không phải floating dialog riêng.
+
+CẤU TRÚC POPUP:
+
+  ┌────────────────────────────────────────────┐
+  │  [🖼 Hình ảnh]    [📹 Video]              │ ← 2 TABS chính
+  ├────────────────────────────────────────────┤
+
+── KHI CHỌN TAB "Hình ảnh": ──────────────────
+
+  │  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌───┐               │
+  │  │16:9│ │4:3│ │1:1│ │3:4│ │9:16│            │ ← 5 ratio BUTTONS
+  │  └──┘ └──┘ └──┘ └──┘ └───┘               │
+  │                                            │
+  │  ┌──┐ ┌──┐ ┌──┐ ┌──┐                      │
+  │  │x1│ │x2│ │x3│ │x4│                      │ ← 4 count BUTTONS
+  │  └──┘ └──┘ └──┘ └──┘                      │
+  │                                            │
+  │  ┌──────────────────────────────────┐      │
+  │  │ 🍌 Nano Banana 2             ▼  │      │ ← MODEL DROPDOWN
+  │  └──────────────────────────────────┘      │
+  │  Khi mở dropdown hiện:                     │
+  │    🍌 Nano Banana Pro                      │
+  │    🍌 Nano Banana 2                        │
+  │    Imagen 4                                │
+  │                                            │
+  │  "Quá trình tạo sẽ tốn 0 tín dụng"       │
+  └────────────────────────────────────────────┘
+
+── KHI CHỌN TAB "Video": ─────────────────────
+
+  │  [↻ Khung hình]    [⚡ Thành phần]        │ ← 2 SUB-TABS
+  │                                            │
+  │  ┌────┐ ┌────┐                             │
+  │  │9:16│ │16:9│                             │ ← CHỈ 2 ratio BUTTONS
+  │  └────┘ └────┘                             │
+  │                                            │
+  │  ┌──┐ ┌──┐ ┌──┐ ┌──┐                      │
+  │  │x1│ │x2│ │x3│ │x4│                      │ ← 4 count BUTTONS
+  │  └──┘ └──┘ └──┘ └──┘                      │
+  │                                            │
+  │  ┌──────────────────────────────────┐      │
+  │  │ 🔊 Veo 3.1 - Fast           ▼  │      │ ← MODEL DROPDOWN
+  │  └──────────────────────────────────┘      │
+  │  Khi mở dropdown hiện:                     │
+  │    🔊 Veo 3.1 - Fast                      │
+  │    🔊 Veo 3.1 - Fast [Lower Priority]     │
+  │    🔊 Veo 3.1 - Quality                   │
+  │                                            │
+  │  "Quá trình tạo sẽ tốn 20 tín dụng"      │
+  │                                            │
+  │  [CHỈ sub-tab "Khung hình":]               │
+  │  ┌────────┐  ↔  ┌────────┐                │
+  │  │Bắt đầu│     │Kết thúc│                 │ ← Upload frame đầu/cuối
+  │  └────────┘     └────────┘                 │
+  │                                            │
+  │  [Sub-tab "Thành phần":]                   │
+  │  Không có nút upload. Chỉ cần nhập prompt  │
+  │  → Video tự tạo từ text.                   │
+  └────────────────────────────────────────────┘
+
+QUAN TRỌNG - BATCH PROCESSING NÊN DÙNG:
+  → Tab "Video" > Sub-tab "Thành phần" (Ingredients)
+  → Vì chỉ cần nhập prompt text → tự tạo video, không cần upload ảnh
+  → Đơn giản nhất cho automation
+
+1.3 QUY TRÌNH THAO TÁC THỦ CÔNG (extension phải mô phỏng)
+─────────────────────────────────────────────────
+Bước 1: Click pill button "🍌 Nano Banana 2 ◻ x2" → Popup mở
+Bước 2: Click tab "Video" (hoặc "Hình ảnh")
+Bước 3: [Nếu Video] Click sub-tab "Thành phần"
+Bước 4: Click ratio button (ví dụ "16:9")
+Bước 5: Click count button (ví dụ "x4")
+Bước 6: Click model dropdown → Click option (ví dụ "Veo 3.1 - Fast")
+Bước 7: Click bên ngoài popup HOẶC popup tự đóng khi chọn xong
+         (HOẶC cứ để popup mở, nhập prompt rồi bấm Generate)
+Bước 8: Nhập prompt vào Slate editor "Bạn muốn tạo gì?"
+Bước 9: Click nút tròn → (Generate)
+
+LƯU Ý: Popup KHÔNG CẦN ĐÓNG trước khi nhập prompt!
+Có thể nhập prompt NGAY KHI popup settings đang mở.
+Chỉ cần: set settings → nhập prompt → click Generate.
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 2 — SELECTOR MAP CHÍNH XÁC
+══════════════════════════════════════════════════════════════════════════
+
+```javascript
+// ── PROMPT EDITOR ──
+'[data-slate-editor="true"]'
+// Dùng execCommand('insertText') để nhập text (Slate.js)
+
+// ── PILL BUTTON (mở settings popup) ──
+// Vị trí: DƯỚI CÙNG trang, bên trái nút Generate
+// Text: "🍌 Nano Banana 2 ◻ x2" hoặc "Video ◻ x2" v.v.
+// CÁCH TÌM: button ở dưới 70% viewport chứa model name + count
+function findPillButton() {
+  var btns = [].slice.call(document.querySelectorAll('button'));
+  var vh = window.innerHeight;
+  return btns.find(function(b) {
+    var rect = b.getBoundingClientRect();
+    var text = b.textContent || '';
+    return rect.top > vh * 0.7
+      && (/Imagen|Veo|Banana/i.test(text))
+      && (/x\d|×\d/i.test(text));
+  });
+}
+
+// ── NÚT GENERATE ──
+// Vị trí: DƯỚI CÙNG trang, góc phải, hình tròn, icon →
+// Nằm bên phải pill button
+function findGenerateBtn() {
+  var btns = [].slice.call(document.querySelectorAll('button'));
+  var vh = window.innerHeight;
+  return btns.filter(function(b) {
+    return b.getBoundingClientRect().top > vh * 0.7 && !b.disabled;
+  }).find(function(b) {
+    // Tìm icon arrow hoặc nút tròn có SVG
+    var icons = b.querySelectorAll('i, svg');
+    for (var i = 0; i < icons.length; i++) {
+      var t = icons[i].textContent ? icons[i].textContent.trim() : '';
+      if (t === 'arrow_forward' || t === 'send') return true;
+    }
+    var cs = getComputedStyle(b);
+    return parseInt(cs.borderRadius) >= 16 && b.querySelector('svg');
+  });
+}
+
+// ── TABS (trong popup) ──
+// "Hình ảnh" và "Video" — buttons hoặc [role="tab"]
+// QUAN TRỌNG: loại bỏ checkboxes trong "Bộ lọc" popup
+function findTab(type) { // type = 'image' | 'video'
+  var btns = [].slice.call(document.querySelectorAll('button, [role="tab"]'));
+  return btns.find(function(el) {
+    var t = el.textContent.trim();
+    if (type === 'image') return /Hình ảnh/i.test(t) && !el.querySelector('input');
+    return /^Video$/i.test(t) && !el.querySelector('input');
+  });
+}
+
+// ── SUB-TABS VIDEO ──
+// "Khung hình" và "Thành phần"
+function findSubTab(name) { // name = 'frames' | 'ingredients'
+  var btns = [].slice.call(document.querySelectorAll('button, [role="tab"]'));
+  if (name === 'frames') return btns.find(el => /Khung hình/i.test(el.textContent.trim()));
+  return btns.find(el => /Thành phần/i.test(el.textContent.trim()));
+}
+
+// ── RATIO BUTTONS ──
+// Text chính xác: "16:9", "4:3", "1:1", "3:4", "9:16"
+function findRatioBtn(ratio) {
+  return [].slice.call(document.querySelectorAll('button'))
+    .find(b => b.textContent.trim() === ratio);
+}
+
+// ── COUNT BUTTONS ──
+// Text chính xác: "x1", "x2", "x3", "x4"
+function findCountBtn(count) {
+  return [].slice.call(document.querySelectorAll('button'))
+    .find(b => b.textContent.trim() === 'x' + count);
+}
+
+// ── MODEL DROPDOWN ──
+// Button/div chứa text model hiện tại + icon ▼
+// Khi click → hiện danh sách options
+function findModelDropdown() {
+  return [].slice.call(document.querySelectorAll('button, div'))
+    .find(el => /Veo|Imagen|Banana/i.test(el.textContent.trim())
+      && el.querySelector('svg') // icon ▼
+      && el.getBoundingClientRect().height < 50);
+}
+
+// ── MODEL OPTIONS (chỉ visible khi dropdown mở) ──
+function findModelOption(label) {
+  return [].slice.call(document.querySelectorAll('*'))
+    .find(el => el.textContent.trim() === label
+      || el.textContent.trim().includes(label));
+}
+```
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 3 — CONTENT.JS: QUY TRÌNH THỰC THI
+══════════════════════════════════════════════════════════════════════════
+
+```javascript
+async function executeOnePrompt(uuid, promptText, settings) {
+  // settings = { outputType, model, ratio, count }
+
+  // ═══ BƯỚC 1: MỞ POPUP SETTINGS ═══
+  // Đóng popup cũ nếu có
+  document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  await delay(300);
+
+  // Click pill button
+  var pill = findPillButton();
+  await simulateClick(pill);
+  await delay(800);
+
+  // ═══ BƯỚC 2: CHỌN TAB ═══
+  if (settings.outputType === 'video') {
+    var videoTab = findTab('video');
+    await simulateClick(videoTab);
+    await delay(400);
+
+    // Chọn sub-tab "Thành phần" (cho batch — không cần upload ảnh)
+    var ingredientsTab = findSubTab('ingredients');
+    if (ingredientsTab) {
+      await simulateClick(ingredientsTab);
+      await delay(300);
+    }
+  } else {
+    var imageTab = findTab('image');
+    await simulateClick(imageTab);
+    await delay(400);
+  }
+
+  // ═══ BƯỚC 3: CHỌN RATIO ═══
+  var ratioBtn = findRatioBtn(settings.ratio); // e.g. "16:9"
+  if (ratioBtn) { await simulateClick(ratioBtn); await delay(200); }
+
+  // ═══ BƯỚC 4: CHỌN COUNT ═══
+  var countBtn = findCountBtn(settings.count); // e.g. 4 → "x4"
+  if (countBtn) { await simulateClick(countBtn); await delay(200); }
+
+  // ═══ BƯỚC 5: CHỌN MODEL ═══
+  var dropdown = findModelDropdown();
+  if (dropdown) {
+    await simulateClick(dropdown);
+    await delay(500);
+    var option = findModelOption(settings.model); // e.g. "Veo 3.1 - Fast"
+    if (option) { await simulateClick(option); await delay(300); }
+  }
+
+  // ═══ BƯỚC 6: NHẬP PROMPT (popup có thể vẫn mở — OK!) ═══
+  var editor = document.querySelector('[data-slate-editor="true"]');
+  await setSlateText(editor, '[' + uuid + '] ' + promptText);
+  await delay(500);
+
+  // ═══ BƯỚC 7: CLICK GENERATE ═══
+  var genBtn = findGenerateBtn();
+  await simulateClick(genBtn);
+
+  // ═══ BƯỚC 8: BẮT ĐẦU THEO DÕI PROGRESS ═══
+  watchProgress(uuid);
+}
+```
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 4 — MODELS & OPTIONS CHÍNH XÁC
+══════════════════════════════════════════════════════════════════════════
+
+TAB "HÌNH ẢNH":
+┌──────────────────┬─────────────────────────────────────────┐
+│ Model            │ Text hiển thị trên dropdown             │
+├──────────────────┼─────────────────────────────────────────┤
+│ 🍌 Nano Banana Pro │ "Nano Banana Pro"                    │
+│ 🍌 Nano Banana 2   │ "Nano Banana 2"                     │
+│ Imagen 4            │ "Imagen 4"                          │
+├──────────────────┼─────────────────────────────────────────┤
+│ Ratios           │ 16:9 · 4:3 · 1:1 · 3:4 · 9:16 (5 nút)│
+│ Count            │ x1 · x2 · x3 · x4                     │
+│ Tín dụng         │ 0 (miễn phí cho Nano Banana 2)         │
+└──────────────────┴─────────────────────────────────────────┘
+
+TAB "VIDEO":
+┌──────────────────┬─────────────────────────────────────────┐
+│ Model            │ Text hiển thị trên dropdown             │
+├──────────────────┼─────────────────────────────────────────┤
+│ 🔊 Veo 3.1 - Fast              │ "Veo 3.1 - Fast"       │
+│ 🔊 Veo 3.1 - Fast [Lower Prio] │ "Veo 3.1 - Fast [Lower Priority]" │
+│ 🔊 Veo 3.1 - Quality           │ "Veo 3.1 - Quality"    │
+├──────────────────┼─────────────────────────────────────────┤
+│ Ratios           │ 9:16 · 16:9 (CHỈ 2 nút)               │
+│ Count            │ x1 · x2 · x3 · x4                     │
+│ Sub-tabs         │ "Khung hình" (có frame upload)          │
+│                  │ "Thành phần" (chỉ cần prompt, ĐƠN GIẢN)│
+│ Tín dụng         │ 20 cho Veo 3.1 Fast                    │
+└──────────────────┴─────────────────────────────────────────┘
+
+Extension mapping (value nội bộ → text trên Flow):
+```javascript
+var MODELS = {
+  // Image models
+  'nano_banana_pro':   { tab: 'image', label: 'Nano Banana Pro' },
+  'nano_banana_2':     { tab: 'image', label: 'Nano Banana 2' },
+  'imagen_4':          { tab: 'image', label: 'Imagen 4' },
+  // Video models
+  'veo_3_1_fast':      { tab: 'video', label: 'Veo 3.1 - Fast' },
+  'veo_3_1_fast_lp':   { tab: 'video', label: 'Veo 3.1 - Fast [Lower Priority]' },
+  'veo_3_1_quality':   { tab: 'video', label: 'Veo 3.1 - Quality' },
+};
+```
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 5 — EXTENSION SIDE PANEL UI
+══════════════════════════════════════════════════════════════════════════
+
+5.1 LAYOUT (mirror Flow UI)
+─────────────────────────────────────────────────
+┌─────────────────────────────────────────────┐
+│ ⚡ Flow Batch Creator          🟢 Chờ      │
+├─────────────────────────────────────────────┤
+│                                             │
+│ [📹 Video]  [🖼 Hình ảnh]   ← type toggle  │
+│                                             │
+│ MODEL: [Veo 3.1 - Fast           ▼]        │
+│        (dropdown thay đổi theo tab)         │
+│                                             │
+│ TỶ LỆ: [16:9] [9:16]        ← video: 2    │
+│   HOẶC: [16:9][4:3][1:1][3:4][9:16] ← img  │
+│                                             │
+│ SỐ LƯỢNG: [x1] [x2] [x3] [x4]             │
+│                                             │
+│ PACING: ├──●──────────────┤  10%            │
+│                                             │
+│ SLOTS: ● ● ○ ○ ○   0/5                     │
+├─────────────────────────────────────────────┤
+│ 📂 Kéo file .txt hoặc [chọn file]          │
+├─────────────────────────────────────────────┤
+│ #  📹  PROMPT              🎯  %    ⚡     │
+│ 1  📹  Cyberpunk DJ St...  85  ──   ↺ ✎   │
+│ 2  🖼  Abstract Sound...   72  ──   ↺ ✎   │
+│ 3  📹  Brazilian Phon...   91  45%  ↺ ✎   │
+├─────────────────────────────────────────────┤
+│ 34 prompt · 0 xong · 0 lỗi                 │
+│ [🗑️] [⏸] [▶ Tạo hàng loạt]               │
+└─────────────────────────────────────────────┘
+
+5.2 FILE UPLOAD FORMAT
+─────────────────────────────────────────────────
+Mỗi dòng = 1 prompt. Hỗ trợ prefix tuỳ chọn:
+
+  [VIDEO] A cinematic tracking shot of a warrior...
+  [IMAGE] A portrait of the warrior, oil painting style
+  A sunset over the ocean...              ← dùng type mặc định
+
+5.3 SETTINGS DYNAMIC
+─────────────────────────────────────────────────
+Khi chọn tab "Video":
+  - Model dropdown: Veo 3.1 - Fast / Fast [Lower Priority] / Quality
+  - Ratio: chỉ 16:9 và 9:16
+
+Khi chọn tab "Hình ảnh":
+  - Model dropdown: Nano Banana Pro / Nano Banana 2 / Imagen 4
+  - Ratio: 16:9, 4:3, 1:1, 3:4, 9:16
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 6 — BACKGROUND.JS: STATE + DISPATCHER
+══════════════════════════════════════════════════════════════════════════
+
+STATE SCHEMA:
+```javascript
+{
+  version: 4,
+  status: 'idle',     // idle | running | paused
+  settings: {
+    outputType: 'video',        // 'video' | 'image'
+    model: 'veo_3_1_fast',
+    ratio: '16:9',
+    videoCount: 4,
+    pacingThreshold: 10,
+    maxSlots: 5
+  },
+  activeSlots: 0,
+  queue: [],           // [JobRecord]
+  activeJobs: {},      // { uuid: JobRecord }
+  completedJobs: []    // [JobRecord] (max 200)
+}
+```
+
+JOB RECORD:
+```javascript
+{
+  uuid: 'A1B2C3D4',
+  type: 'video',           // 'video' | 'image'
+  originalText: '...',
+  renderText: '[A1B2C3D4] ...',
+  status: 'pending',       // pending | dispatching | rendering | completed | error
+  progress: 0,
+  model: 'veo_3_1_fast',   // per-job model
+  ratio: '16:9',           // per-job ratio
+  videoCount: 4,            // per-job count
+  startedAt: null,
+  completedAt: null,
+  errorReason: null
+}
+```
+
+DISPATCH LOGIC:
+  - Đọc job đầu tiên trong queue có status 'pending'
+  - Mixed mode: nếu 3+ video đang render → ưu tiên image job
+  - Pacing: chỉ dispatch nếu job mới nhất đã >= pacingThreshold%
+  - Max 5 slots đồng thời
+  - Khi job xong → XOÁ khỏi activeJobs, thêm vào completedJobs
+  - Khi job lỗi → XOÁ khỏi activeJobs, thêm vào completedJobs
+  - Dùng chrome.alarms thay setTimeout (SW-safe)
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 7 — CONTENT.JS: THAO TÁC DOM
+══════════════════════════════════════════════════════════════════════════
+
+7.1 CLICK SIMULATION (React/Next.js compatible)
+─────────────────────────────────────────────────
+Phải dispatch full event chain: pointerdown → mousedown → pointerup → mouseup → click
+Với bubbles:true và toạ độ thực (clientX/clientY từ getBoundingClientRect)
+
+7.2 SLATE.JS TEXT INPUT
+─────────────────────────────────────────────────
+```javascript
+editor.focus();
+// Select all → delete → insertText
+var sel = window.getSelection();
+var range = document.createRange();
+range.selectNodeContents(editor);
+sel.removeAllRanges();
+sel.addRange(range);
+document.execCommand('delete', false);
+document.execCommand('insertText', false, text);
+editor.dispatchEvent(new InputEvent('input', { bubbles: true }));
+```
+
+7.3 PROGRESS TRACKING
+─────────────────────────────────────────────────
+UUID đặt ở ĐẦU prompt: "[A1B2C3D4] prompt text..."
+→ XPath: //*[contains(text(), "A1B2C3D4")]
+→ Leo lên DOM tìm container cha
+→ Đếm text nodes "XX%" trong container
+→ Tính trung bình → gửi PROGRESS_UPDATE về background
+→ Video đã xong (có <video> hoặc <img>) = 100%
+→ MutationObserver + polling 3s fallback
+
+7.4 ERROR DETECTION
+─────────────────────────────────────────────────
+Tìm: [data-sonner-toast][data-type="error"]
+Keywords: "vi phạm", "chính sách", "không thể tạo", "policy", "error"
+→ Gửi JOB_ERROR → skip prompt → dispatch tiếp
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 8 — BUGS ĐÃ BIẾT & CÁCH TRÁNH
+══════════════════════════════════════════════════════════════════════════
+
+BUG ĐÃ GẶP VÀ FIX:
+
+1. ❌ [data-type="button-overlay"] match NHẦM nút Filter toolbar
+   ✅ Tìm pill button CHỈ ở vùng dưới 70% viewport + phải chứa model name + count
+
+2. ❌ Tab "Hình ảnh" match checkbox trong popup "Bộ lọc"
+   ✅ Loại bỏ elements có input[type="checkbox"]
+
+3. ❌ background.js dùng setTimeout → SW bị kill mất
+   ✅ Dùng chrome.alarms
+
+4. ❌ Completed jobs không xoá khỏi activeJobs → slot leak
+   ✅ delete jobs[uuid] khi hoàn tất
+
+5. ❌ STOP_BATCH không clear activeJobs → zombie jobs
+   ✅ Clear activeJobs + queue khi stop
+
+6. ❌ sidePanel.open() trước setOptions() → panel trống
+   ✅ setOptions() TRƯỚC, open() SAU
+
+7. ❌ Panel init chỉ restore từ queue → mất active jobs
+   ✅ Merge queue + activeJobs + completedJobs khi init
+
+8. ❌ element.click() bị React bỏ qua
+   ✅ Full pointer event chain với bubbles + coordinates
+
+9. ❌ element.value = x bị Slate bỏ qua
+   ✅ execCommand('insertText') + InputEvent dispatch
+
+10. ❌ MutationObserver trên document.body → lag
+    ✅ Throttle callback 500ms + chỉ observe virtuoso scroller
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 9 — CẤU TRÚC FILE
+══════════════════════════════════════════════════════════════════════════
+
+extension/
+├── manifest.json          MV3, sidePanel, tabs, alarms, storage
+├── background.js          State + Dispatcher + Message Broker
+├── content.js             DOM Executor (click, type, watch)
+└── panel/
+    ├── panel.html         Side Panel shell
+    ├── panel.css          Theme xanh #003300 → trắng
+    └── panel.js           View Layer + Prompt Analyzer
+
+Không dùng ES modules. Không dùng bundler. Vanilla JS thuần.
+
+══════════════════════════════════════════════════════════════════════════
+PHẦN 10 — ACCEPTANCE CRITERIA
+══════════════════════════════════════════════════════════════════════════
+
+✅ Extension load → icon trên toolbar → click → Side Panel mở
+✅ Upload .txt → parse prompts → hiện bảng đúng với UUID + type + score
+✅ Click "Tạo hàng loạt":
+   → Flow pill button được click
+   → Settings popup mở (KHÔNG PHẢI Bộ lọc!)
+   → Tab đúng được chọn (Video/Hình ảnh)
+   → Ratio, Count, Model được set chính xác
+   → Prompt được nhập vào Slate editor
+   → Nút Generate được click
+   → Video/Image bắt đầu render
+✅ Progress % hiện trên panel, cập nhật mỗi 3s
+✅ Khi xong prompt 1 → tự động bắn prompt 2 (theo pacing)
+✅ Error prompt tự skip, batch tiếp tục
+✅ Mixed batch [VIDEO] + [IMAGE] → xen kẽ thông minh
+✅ 34-prompt batch chạy end-to-end
+
+══════════════════════════════════════════════════════════════════════════
+CUỐI CÙNG — SUPER PROMPT V4 DEFINITIVE
+Dựa trên: 5 screenshots UI thực tế + 53 nguồn research + 10 bugs đã fix
+Triển khai: Rewrite toàn bộ 6 files theo spec này. Test trên trang live.
+══════════════════════════════════════════════════════════════════════════
